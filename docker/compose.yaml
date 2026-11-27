@@ -1,0 +1,15 @@
+name: webhook-and-event-delivery-service
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: webhook
+      POSTGRES_PASSWORD: webhook_dev_ps154
+      POSTGRES_DB: webhook_events
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql
+
+volumes:
+  postgres_data:

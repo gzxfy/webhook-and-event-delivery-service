@@ -4,7 +4,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from models.db import get_session
 from models.models import QuizCompletedEvent
 from models.schemas import QuizCompletedEventSchema
-
 app = FastAPI()
 
 @app.get("/")
@@ -40,7 +39,6 @@ async def receive_event(
         await session.commit()
         response.status_code = 200
         return {"message": "Event already received", "event_id": event.event_id}
-
     await session.commit()
     return {
         "message": "Event saved successfully",

@@ -11,6 +11,7 @@ app = FastAPI()
 def read_root():
     return {"Hello": "World"}
 
+# Endpoint to receive quiz completed events
 @app.post("/events", status_code=201)
 async def receive_event(
     event: QuizCompletedEventSchema,

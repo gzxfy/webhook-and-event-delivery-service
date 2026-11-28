@@ -1,0 +1,65 @@
+import time
+from datetime import datetime, timezone
+
+import httpx
+from sqlalchemy import select, func
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from models.models import Delivery, DeliveryAttempt, Endpoint, QuizCompletedEvent
+from models.schemas import QuizCompletedEventSchema
+
+# Deliver a pending delivery to its endpoint and record the attempt.
+async def deliver(session: AsyncSession, delivery_id: int) -> Delivery | None:
+    delivery = await session.get(Delivery, delivery_id)
+    if delivery is None:
+        return None
+    if delivery.status != "pending":
+        return delivery
+    
+    event = await session.get(QuizCompletedEvent, delivery.event_id)
+    endpoint = await session.get(Endpoint, delivery.endpoint_id)
+
+    if not endpoint or not endpoint.is_active:
+        return delivery
+
+    body = QuizCompletedEventSchema.model_validate(event, from_attributes=True).model_dump(mode="json")
+    previous = await session.scalar(select(func.count()).select_from(DeliveryAttempt).where(DeliveryAttempt.delivery_id == delivery.id))
+    attempt_number = previous + 1
+
+    # sending the event to the endpoint
+    status_code = None
+    error = None
+    start = time.perf_counter()
+    try:    # Attempt to send the event to the endpoint
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            response = await client.post(endpoint.url, json=body)
+        # the receiver answered
+        status_code = response.status_code
+        if not response.is_success:
+            # the receiver answered with an error
+            error = f"HTTP {status_code}"
+    except httpx.TimeoutException: 
+        error = "Timeout"   # The receiver took too long to respond
+    except httpx.ConnectError:    # Nothing was listening
+        error = "Connection error"
+    except httpx.RequestError as exc:
+        error = type(exc).__name__
+    duration_ms = int((time.perf_counter() - start) * 1000)
+
+    # Record the delivery attempt
+    session.add(DeliveryAttempt(
+        delivery_id=delivery_id,
+        attempt_number=attempt_number,
+        status_code=status_code,
+        report=error,  # None means it succeeded
+        duration_ms=duration_ms,
+    ))
+
+    if error is None:
+        delivery.status = "succeeded"
+        delivery.delivered_at = datetime.now(timezone.utc)
+    else:
+        delivery.status = "failed"
+    
+    await session.commit()
+    return delivery

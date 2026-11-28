@@ -24,7 +24,7 @@ def upgrade() -> None:
     op.create_table('endpoints',
     sa.Column('id', sa.Integer(), autoincrement=True, nullable=False),
     sa.Column('url', sa.String(), nullable=False),
-    sa.Column('is_active', sa.Boolean(), nullable=False, serrver_default=True),
+    sa.Column('is_active', sa.Boolean(), server_default=sa.true(), nullable=False),
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.PrimaryKeyConstraint('id')
     )
@@ -33,7 +33,7 @@ def upgrade() -> None:
     sa.Column('event_id', sa.Integer(), nullable=False),
     sa.Column('endpoint_id', sa.Integer(), nullable=False),
     sa.Column('delivered_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('status', sa.String(), nullable=True),
+    sa.Column('status', sa.String(), server_default='pending', nullable=False),
     sa.ForeignKeyConstraint(['endpoint_id'], ['endpoints.id'], ),
     sa.ForeignKeyConstraint(['event_id'], ['quiz_completed_events.event_id'], ),
     sa.PrimaryKeyConstraint('id'),
@@ -45,7 +45,7 @@ def upgrade() -> None:
     sa.Column('attempt_number', sa.Integer(), nullable=False),
     sa.Column('attempted_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('status_code', sa.Integer(), nullable=True),
-    sa.Column('report', sa.String(), nullable=False),
+    sa.Column('report', sa.String(), nullable=True),
     sa.Column('duration_ms', sa.Integer(), nullable=False),
     sa.ForeignKeyConstraint(['delivery_id'], ['deliveries.id'], ),
     sa.PrimaryKeyConstraint('id')

@@ -2,6 +2,7 @@ from fastapi import Depends, FastAPI, HTTPException, Response
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from models.db import get_session
+from delivery import deliver
 from models.models import QuizCompletedEvent
 from models.schemas import QuizCompletedEventSchema
 app = FastAPI()
@@ -44,3 +45,12 @@ async def receive_event(
         "message": "Event saved successfully",
         "event_id": inserted_id,
     }
+
+
+# Endpoint to trigger delivery of a pending event to its endpoint
+@app.post("/deliveries/{delivery_id}/deliver")
+async def deliver_event(delivery_id: int, session: AsyncSession = Depends(get_session)):
+    delivery = await deliver(session, delivery_id)
+    if delivery is None:
+        raise HTTPException(status_code=404, detail="Delivery not found")
+    return {"delivery_id": delivery_id, "status": delivery.status}

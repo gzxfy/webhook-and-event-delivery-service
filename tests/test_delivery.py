@@ -15,7 +15,7 @@ from models.models import (
     QuizCompletedEvent,
 )
 
-
+# Test suite for delivery functionality
 class DeliveryTests(unittest.IsolatedAsyncioTestCase):
     async def test_receiver_500_marks_delivery_failed(self):
         try:

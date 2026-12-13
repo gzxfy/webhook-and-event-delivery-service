@@ -21,7 +21,7 @@ async def deliver(session: AsyncSession, delivery_id: int) -> Delivery | None:
 
     if not endpoint or not endpoint.is_active:
         return delivery
-
+    # Prepare the request body for the event
     body = QuizCompletedEventSchema.model_validate(event, from_attributes=True).model_dump(mode="json")
     previous = await session.scalar(select(func.count()).select_from(DeliveryAttempt).where(DeliveryAttempt.delivery_id == delivery.id))
     attempt_number = previous + 1
@@ -31,8 +31,8 @@ async def deliver(session: AsyncSession, delivery_id: int) -> Delivery | None:
     error = None
     start = time.perf_counter()
     try:    # Attempt to send the event to the endpoint
-        async with httpx.AsyncClient(timeout=5.0) as client:
-            response = await client.post(endpoint.url, json=body)
+        async with httpx.AsyncClient(timeout=5.0) as client:   
+            response = await client.post(endpoint.url, json=body)       # To the reciever
         # the receiver answered
         status_code = response.status_code
         if not response.is_success:
@@ -61,5 +61,5 @@ async def deliver(session: AsyncSession, delivery_id: int) -> Delivery | None:
     else:
         delivery.status = "failed"
     
-    await session.commit()
+    await session.commit()  # saves both and removes lock
     return delivery

@@ -3,8 +3,10 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from models.db import get_session
 from delivery import deliver
-from models.models import QuizCompletedEvent
+from models.models import QuizCompletedEvent, Delivery, Endpoint
 from models.schemas import QuizCompletedEventSchema
+from sqlalchemy import select
+
 app = FastAPI()
 
 @app.get("/")
@@ -14,9 +16,9 @@ def read_root():
 # Endpoint to receive quiz completed events
 @app.post("/events", status_code=201)
 async def receive_event(
-    event: QuizCompletedEventSchema,
+    event: QuizCompletedEventSchema,            # This returns 422 if the event schema is invalid
     response: Response,
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session),     
 ):
     values = event.model_dump()
     statement = (
@@ -28,7 +30,7 @@ async def receive_event(
     result = await session.execute(statement)
     inserted_id = result.scalar_one_or_none()
 
-    if inserted_id is None:
+    if inserted_id is None:                             # Event ID already exists in the database then return 200 / different data = 409
         existing = await session.get(QuizCompletedEvent, event.event_id)
         if existing is None or any(
             getattr(existing, field) != value for field, value in values.items()
@@ -40,8 +42,22 @@ async def receive_event(
         await session.commit()
         response.status_code = 200
         return {"message": "Event already received", "event_id": event.event_id}
+
+    endpoint_ids = (await session.scalars(              # Fetch all active endpoint IDs from the database
+        select(Endpoint.id)
+        .where(Endpoint.is_active)
+    )).all()
+
+    if endpoint_ids:                    # If there are active endpoints, create delivery records for the event
+        # This ensures that each active endpoint receives a delivery record for the event
+        await session.execute(
+            insert(Delivery)
+            .values([{"event_id": inserted_id, "endpoint_id": eid} for eid in endpoint_ids])
+            .on_conflict_do_nothing(index_elements=["event_id", "endpoint_id"])
+        )
+
     await session.commit()
-    return {
+    return {                        # Return a success message with the event ID
         "message": "Event saved successfully",
         "event_id": inserted_id,
     }

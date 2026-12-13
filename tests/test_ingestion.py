@@ -7,12 +7,13 @@ All test records are rolled back when the check finishes.
 import unittest
 
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import app
 from models.db import engine, get_session
-from models.models import QuizCompletedEvent
+from models.models import QuizCompletedEvent, Delivery, Endpoint
+from sqlalchemy import func
 
 
 class EventIngestionTests(unittest.IsolatedAsyncioTestCase):
@@ -48,20 +49,31 @@ class EventIngestionTests(unittest.IsolatedAsyncioTestCase):
                         # Test successful event creation
                         created = await client.post("/events", json=payload)
                         self.assertEqual(created.status_code, 201, created.text)
+
                         # Test duplicate event creation
                         repeated = await client.post("/events", json=payload)
                         self.assertEqual(repeated.status_code, 200, repeated.text)
+
+                        # Test that the number of deliveries matches the number of active endpoints
+                        active = await session.scalar(
+                        select(func.count()).select_from(Endpoint).where(Endpoint.is_active))
+                        deliveries = await session.scalar(
+                            select(func.count()).select_from(Delivery).where(Delivery.event_id == event_id)
+                        )
+                        self.assertEqual(deliveries, active)
+
                         # Test event creation with changed score
                         changed = await client.post(
                             "/events", json={**payload, "score": 9.0}
                         )
                         self.assertEqual(changed.status_code, 409, changed.text)
+
                         # Test missing required field (user_id)
                         missing_user = payload.copy()
                         del missing_user["user_id"]
                         invalid = await client.post("/events", json=missing_user)
                         self.assertEqual(invalid.status_code, 422, invalid.text)
-                    #
+                    # Test that the event was stored correctly in the database
                     rows = (await session.scalars(
                         select(QuizCompletedEvent).where(
                             QuizCompletedEvent.event_id == event_id

@@ -1,7 +1,7 @@
 import asyncio
 import logging
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from delivery import deliver
 from models.db import SessionFactory
@@ -33,8 +33,8 @@ async def process_next() -> bool:
         delivery_id = (await session.scalars(
             select(Delivery.id)
             .join(Endpoint, Delivery.endpoint_id == Endpoint.id)
-            .where(Delivery.status == "pending", Endpoint.is_active)  # Only consider pending deliveries for active endpoints
-            .order_by(Delivery.id)
+            .where(Delivery.next_attempt_at <= func.now(), Delivery.status == "pending", Endpoint.is_active)
+            .order_by(Delivery.next_attempt_at)
             .limit(1)
             .with_for_update(skip_locked=True, of=Delivery)  # lock the row to prevent concurrent processing
         )).first()

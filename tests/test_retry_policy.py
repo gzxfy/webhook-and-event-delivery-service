@@ -1,5 +1,5 @@
 import unittest
-from delivery import is_retryable
+from delivery import is_retryable, backoff_seconds
 
 class RetryPolicyTests(unittest.TestCase):
     def test_retryable_status_codes(self):
@@ -11,3 +11,23 @@ class RetryPolicyTests(unittest.TestCase):
         for code in [400, 401, 403, 404, 405, 422]:
             with self.subTest(status_code=code):
                 self.assertFalse(is_retryable(code))
+
+    def test_retry_backoff_seconds(self):
+        # Test the backoff_seconds function for various attempt numbers
+        expected_backoffs = {
+            1: 5,
+            2: 10,
+            3: 20,
+            4: 40,
+            5: 80,
+            6: 160,
+            7: 320,
+            8: 640,
+            9: 1280,
+            10: 2560,
+            11: 3600  # Should cap at 3600 seconds
+        }
+        for attempt_number, expected in expected_backoffs.items():
+            with self.subTest(attempt_number=attempt_number):
+                self.assertEqual(backoff_seconds(attempt_number), expected)
+

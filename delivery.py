@@ -1,5 +1,5 @@
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import httpx
 from sqlalchemy import select, func
@@ -59,8 +59,14 @@ async def deliver(session: AsyncSession, delivery_id: int) -> Delivery | None:
         delivery.status = "succeeded"
         delivery.delivered_at = datetime.now(timezone.utc)
     else:
-        delivery.status = "failed"
-    
+        now = datetime.now(timezone.utc)
+        if is_retryable(status_code):
+            delivery.status = "pending"
+            next_attempt_at = now + timedelta(seconds=backoff_seconds(attempt_number))
+            delivery.next_attempt_at = next_attempt_at
+        else:
+            delivery.status = "failed"
+
     await session.commit()  # saves both and removes lock
     return delivery
 
@@ -74,3 +80,12 @@ def is_retryable(status_code: int | None) -> bool:
         return True
     # Status codes in the 5xx range (500-599) are considered retryable as they indicate server errors.
     return 500 <= status_code < 600
+
+# function for how long to wait after the given failed attempt
+def backoff_seconds(attempt_number: int) -> int:
+    BASE_DELAY_SECONDS = 5 
+    MAX_DELAY_SECONDS = 3600  # not going to wait an hour
+    # Exponential backoff strategy: wait time doubles with each attempt, starting from 5 second.
+    delay = BASE_DELAY_SECONDS * (2 ** (attempt_number - 1))
+    return min(delay, MAX_DELAY_SECONDS)
+    

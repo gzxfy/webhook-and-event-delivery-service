@@ -64,6 +64,13 @@ async def deliver(session: AsyncSession, delivery_id: int) -> Delivery | None:
     await session.commit()  # saves both and removes lock
     return delivery
 
-
+# Determine if a delivery attempt should be retried based on the HTTP status code received.
 def is_retryable(status_code: int | None) -> bool:
-    pass
+    # If the status code is None, it means there was no response from the receiver, which is considered retryable.
+    if status_code is None:
+        return True
+    # Deciding if the delivery should be retryable based on too many requests (429) and 408 (Request Timeout) status codes, which are considered retryable.
+    if status_code in (408, 429):  # 408 Request Timeout, 429 Too Many Requests
+        return True
+    # Status codes in the 5xx range (500-599) are considered retryable as they indicate server errors.
+    return 500 <= status_code < 600

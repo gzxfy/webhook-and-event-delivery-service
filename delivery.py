@@ -63,3 +63,7 @@ async def deliver(session: AsyncSession, delivery_id: int) -> Delivery | None:
     
     await session.commit()  # saves both and removes lock
     return delivery
+
+
+def is_retryable(status_code: int | None) -> bool:
+    pass

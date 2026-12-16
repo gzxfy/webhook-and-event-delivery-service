@@ -10,7 +10,7 @@ from models.schemas import QuizCompletedEventSchema
 
 BASE_DELAY_SECONDS = 5 
 MAX_DELAY_SECONDS = 3600  # not going to wait an hour
-MAX_ATTEMPTS = 11 # not going to try forever
+MAX_ATTEMPTS = 3 # not going to try forever
 
 # Deliver a pending delivery to its endpoint and record the attempt.
 async def deliver(session: AsyncSession, delivery_id: int) -> Delivery | None:

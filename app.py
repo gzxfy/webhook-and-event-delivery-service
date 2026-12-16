@@ -77,18 +77,19 @@ async def replay_event(delivery_id: int, session: AsyncSession = Depends(get_ses
     delivery = await session.get(Delivery, delivery_id)
     if delivery is None:
         raise HTTPException(status_code=404, detail="Delivery not found")
+    
     if delivery.status == "failed":
         result = await session.execute(
             update(Delivery)
             .where(Delivery.id == delivery_id, Delivery.status == "failed")
-            .values(status="pending", next_attempt_at=func.now())
+            .values(status="pending", next_attempt_at=func.now(), attempt_count=0)
             .returning(Delivery.id)
         )
         replayed_id = result.scalar_one_or_none()
-        if replayed_id is not None:
+        if replayed_id is None:
+            raise HTTPException(status_code=404, detail="Delivery not found")
+        else:
             await session.commit()
             return {"message": "Delivery has been manually replayed", "delivery_id": replayed_id}
-        else:
-            raise HTTPException(status_code=404, detail="Delivery not found")
     else:
         raise HTTPException(status_code=409, detail="Delivery is not in failed state")

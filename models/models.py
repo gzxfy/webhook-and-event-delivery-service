@@ -35,6 +35,7 @@ class Delivery(Base):
     endpoint_id: Mapped[int] = mapped_column(ForeignKey("endpoints.id"))
     delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     status: Mapped[str] = mapped_column(server_default="pending")
+    attempt_count: Mapped[int] = mapped_column(server_default="0")
     next_attempt_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 class DeliveryAttempt(Base):

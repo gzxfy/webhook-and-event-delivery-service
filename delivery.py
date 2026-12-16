@@ -29,6 +29,7 @@ async def deliver(session: AsyncSession, delivery_id: int) -> Delivery | None:
     body = QuizCompletedEventSchema.model_validate(event, from_attributes=True).model_dump(mode="json")
     previous = await session.scalar(select(func.count()).select_from(DeliveryAttempt).where(DeliveryAttempt.delivery_id == delivery.id))
     attempt_number = previous + 1
+    delivery.attempt_count = delivery.attempt_count + 1  # Update the attempt count for every delivery attempt
 
     # sending the event to the endpoint
     status_code = None
@@ -64,9 +65,9 @@ async def deliver(session: AsyncSession, delivery_id: int) -> Delivery | None:
         delivery.delivered_at = datetime.now(timezone.utc)
     else:
         now = datetime.now(timezone.utc)
-        if is_retryable(status_code) and attempt_number < MAX_ATTEMPTS:
+        if is_retryable(status_code) and delivery.attempt_count < MAX_ATTEMPTS:
             delivery.status = "pending"
-            next_attempt_at = now + timedelta(seconds=backoff_seconds(attempt_number))
+            next_attempt_at = now + timedelta(seconds=backoff_seconds(delivery.attempt_count))
             delivery.next_attempt_at = next_attempt_at
         else:
             delivery.status = "failed"

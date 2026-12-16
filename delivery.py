@@ -8,6 +8,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from models.models import Delivery, DeliveryAttempt, Endpoint, QuizCompletedEvent
 from models.schemas import QuizCompletedEventSchema
 
+BASE_DELAY_SECONDS = 5 
+MAX_DELAY_SECONDS = 3600  # not going to wait an hour
+MAX_ATTEMPTS = 11 # not going to try forever
+
 # Deliver a pending delivery to its endpoint and record the attempt.
 async def deliver(session: AsyncSession, delivery_id: int) -> Delivery | None:
     delivery = await session.get(Delivery, delivery_id)
@@ -60,7 +64,7 @@ async def deliver(session: AsyncSession, delivery_id: int) -> Delivery | None:
         delivery.delivered_at = datetime.now(timezone.utc)
     else:
         now = datetime.now(timezone.utc)
-        if is_retryable(status_code):
+        if is_retryable(status_code) and attempt_number < MAX_ATTEMPTS:
             delivery.status = "pending"
             next_attempt_at = now + timedelta(seconds=backoff_seconds(attempt_number))
             delivery.next_attempt_at = next_attempt_at
@@ -83,8 +87,6 @@ def is_retryable(status_code: int | None) -> bool:
 
 # function for how long to wait after the given failed attempt
 def backoff_seconds(attempt_number: int) -> int:
-    BASE_DELAY_SECONDS = 5 
-    MAX_DELAY_SECONDS = 3600  # not going to wait an hour
     # Exponential backoff strategy: wait time doubles with each attempt, starting from 5 second.
     delay = BASE_DELAY_SECONDS * (2 ** (attempt_number - 1))
     return min(delay, MAX_DELAY_SECONDS)

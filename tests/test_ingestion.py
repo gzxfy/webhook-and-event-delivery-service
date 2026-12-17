@@ -14,7 +14,7 @@ from app import app
 from models.db import engine, get_session
 from models.models import QuizCompletedEvent, Delivery, Endpoint
 from sqlalchemy import func
-
+import os
 
 class EventIngestionTests(unittest.IsolatedAsyncioTestCase):
     async def test_ingestion_and_retries(self):
@@ -45,7 +45,7 @@ class EventIngestionTests(unittest.IsolatedAsyncioTestCase):
                         "score": 8.0,
                         "completed_at": "2026-11-26T15:30:00Z",
                     }
-                    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+                    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test", headers={"X-Admin-Token": os.environ["INGEST_API_KEY"]}) as client:
                         # Test successful event creation
                         created = await client.post("/events", json=payload)
                         self.assertEqual(created.status_code, 201, created.text)
@@ -119,7 +119,7 @@ class EventIngestionTests(unittest.IsolatedAsyncioTestCase):
         ]
         try:
             async with AsyncClient(
-                transport=ASGITransport(app=app), base_url="http://test"
+                transport=ASGITransport(app=app), base_url="http://test", headers={"X-Admin-Token": os.environ["ADMIN_TOKEN"]}
             ) as client:
                 for field, value in cases:
                     with self.subTest(field=field, value=value):

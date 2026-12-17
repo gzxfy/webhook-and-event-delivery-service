@@ -1,4 +1,4 @@
-from fastapi import Depends, FastAPI, HTTPException, Response
+from fastapi import Depends, FastAPI, HTTPException, Response, Header
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from models.db import get_session
@@ -6,15 +6,30 @@ from delivery import deliver
 from models.models import QuizCompletedEvent, Delivery, Endpoint
 from models.schemas import QuizCompletedEventSchema
 from sqlalchemy import select, update, func
+import os, secrets
 
 app = FastAPI()
 
+# dependencies to require admin token for certain endpoints
+def require_admin_token(x_admin_token: str | None = Header(default=None)):
+    # FastAPI reads the "X-Admin-Token" header (underscores become hyphens)
+    expected = os.environ["ADMIN_TOKEN"]
+    if x_admin_token is None or not secrets.compare_digest(x_admin_token, expected):
+        raise HTTPException(status_code=401, detail="invalid or missing admin token")
+
+def require_ingest_api_key(x_ingest_api_key: str | None = Header(default=None)):
+    expected = os.environ["INGEST_API_KEY"]
+    if x_ingest_api_key is None or not secrets.compare_digest(x_ingest_api_key, expected):
+        raise HTTPException(status_code=401, detail="invalid or missing ingest api key")
+
+
+# Routes
 @app.get("/")
 def read_root():
     return {"Hello": "World"}
 
 # Endpoint to receive quiz completed events
-@app.post("/events", status_code=201)
+@app.post("/events", dependencies=[Depends(require_ingest_api_key)], status_code=201)
 async def receive_event(
     event: QuizCompletedEventSchema,            # This returns 422 if the event schema is invalid
     response: Response,
@@ -65,7 +80,7 @@ async def receive_event(
 
 # Endpoint to trigger delivery of a pending event to its endpoint
 @app.post("/deliveries/{delivery_id}/deliver")
-async def deliver_event(delivery_id: int, session: AsyncSession = Depends(get_session)):
+async def deliver_event(delivery_id: int, session: AsyncSession = Depends(get_session), dependencies=[Depends(require_admin_token)]):
     delivery = await deliver(session, delivery_id)
     if delivery is None:
         raise HTTPException(status_code=404, detail="Delivery not found")
@@ -73,7 +88,7 @@ async def deliver_event(delivery_id: int, session: AsyncSession = Depends(get_se
 
 # manual replay for delivery
 @app.post("/deliveries/{delivery_id}/replay")
-async def replay_event(delivery_id: int, session: AsyncSession = Depends(get_session)):
+async def replay_event(delivery_id: int, session: AsyncSession = Depends(get_session), dependencies=[Depends(require_admin_token)]):
     delivery = await session.get(Delivery, delivery_id)
     if delivery is None:
         raise HTTPException(status_code=404, detail="Delivery not found")
@@ -87,9 +102,13 @@ async def replay_event(delivery_id: int, session: AsyncSession = Depends(get_ses
         )
         replayed_id = result.scalar_one_or_none()
         if replayed_id is None:
-            raise HTTPException(status_code=404, detail="Delivery not found")
+            raise HTTPException(status_code=409, detail="Delivery was changed by another request")
         else:
             await session.commit()
             return {"message": "Delivery has been manually replayed", "delivery_id": replayed_id}
     else:
         raise HTTPException(status_code=409, detail="Delivery is not in failed state")
+
+
+    
+

@@ -1,10 +1,10 @@
 import time
 from datetime import datetime, timedelta, timezone
-
+import hashlib, hmac, json, time
 import httpx
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
-
+import os
 from models.models import Delivery, DeliveryAttempt, Endpoint, QuizCompletedEvent
 from models.schemas import QuizCompletedEventSchema
 
@@ -30,6 +30,10 @@ async def deliver(session: AsyncSession, delivery_id: int) -> Delivery | None:
     previous = await session.scalar(select(func.count()).select_from(DeliveryAttempt).where(DeliveryAttempt.delivery_id == delivery.id))
     attempt_number = previous + 1
     delivery.attempt_count = delivery.attempt_count + 1  # Update the attempt count for every delivery attempt
+    body_bytes = json.dumps(body).encode()  # convert into bytes
+    timestamp = str(int(time.time())) # Gets current time
+    message = f"{timestamp}.".encode() + body_bytes # timestamp + body_bytes
+    signature = hmac.new(endpoint.secret.encode(), message, hashlib.sha256).hexdigest() # signature
 
     # sending the event to the endpoint
     status_code = None
@@ -37,7 +41,12 @@ async def deliver(session: AsyncSession, delivery_id: int) -> Delivery | None:
     start = time.perf_counter()
     try:    # Attempt to send the event to the endpoint
         async with httpx.AsyncClient(timeout=5.0) as client:   
-            response = await client.post(endpoint.url, json=body)       # To the reciever
+            response = await client.post(endpoint.url, content=body_bytes, headers={
+                "Content-Type": "application/json",
+                "X-Webhook-Timestamp": timestamp,
+                "X-Webhook-Signature": f"sha256={signature}",
+                }
+            )       # To the reciever
         # the receiver answered
         status_code = response.status_code
         if not response.is_success:

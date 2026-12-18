@@ -45,7 +45,7 @@ class EventIngestionTests(unittest.IsolatedAsyncioTestCase):
                         "score": 8.0,
                         "completed_at": "2026-11-26T15:30:00Z",
                     }
-                    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test", headers={"X-Admin-Token": os.environ["INGEST_API_KEY"]}) as client:
+                    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test", headers={"X-Ingest-Api-Key": os.environ["INGEST_API_KEY"]}) as client:
                         # Test successful event creation
                         created = await client.post("/events", json=payload)
                         self.assertEqual(created.status_code, 201, created.text)
@@ -119,7 +119,7 @@ class EventIngestionTests(unittest.IsolatedAsyncioTestCase):
         ]
         try:
             async with AsyncClient(
-                transport=ASGITransport(app=app), base_url="http://test", headers={"X-Admin-Token": os.environ["ADMIN_TOKEN"]}
+                transport=ASGITransport(app=app), base_url="http://test", headers={"X-Ingest-Api-Key": os.environ["INGEST_API_KEY"]}
             ) as client:
                 for field, value in cases:
                     with self.subTest(field=field, value=value):
@@ -130,3 +130,55 @@ class EventIngestionTests(unittest.IsolatedAsyncioTestCase):
                         self.assertIn(["body", field], locations)
         finally:
             app.dependency_overrides.pop(get_session, None)
+
+    async def test_missing_or_wrong_api_key_is_rejected(self):
+        # Requests without a valid key must get 401 and save nothing.
+        engine.echo = False
+        async with engine.connect() as connection:
+            transaction = await connection.begin()
+            async with AsyncSession(
+                bind=connection,
+                join_transaction_mode="create_savepoint",
+                expire_on_commit=False,
+            ) as session:
+                async def test_session():
+                    yield session
+
+                app.dependency_overrides[get_session] = test_session
+                try:
+                    existing = set((await session.scalars(select(QuizCompletedEvent.event_id))).all())
+                    event_id = 1
+                    while event_id in existing:
+                        event_id += 1
+                    payload = {
+                        "event_id": event_id,
+                        "event_type": "quiz_completed",
+                        "user_id": 42,
+                        "quiz_id": 3,
+                        "attempt_id": 101,
+                        "attempt_number": 1,
+                        "score": 8.0,
+                        "completed_at": "2026-11-26T15:30:00Z",
+                    }
+                    cases = [
+                        ("no key", {}),
+                        ("wrong key", {"X-Ingest-Api-Key": "not-the-real-key"}),
+                        # The admin token must not work for ingestion (least privilege).
+                        ("admin token instead", {"X-Admin-Token": os.environ["ADMIN_TOKEN"]}),
+                    ]
+                    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+                        for name, headers in cases:
+                            with self.subTest(case=name):
+                                response = await client.post("/events", json=payload, headers=headers)
+                                self.assertEqual(response.status_code, 401, response.text)
+
+                    saved = await session.scalar(
+                        select(func.count()).select_from(QuizCompletedEvent).where(
+                            QuizCompletedEvent.event_id == event_id
+                        )
+                    )
+                    self.assertEqual(saved, 0)
+                finally:
+                    app.dependency_overrides.pop(get_session, None)
+                    await transaction.rollback()
+        await engine.dispose()

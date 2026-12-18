@@ -22,7 +22,6 @@ def require_ingest_api_key(x_ingest_api_key: str | None = Header(default=None)):
     if x_ingest_api_key is None or not secrets.compare_digest(x_ingest_api_key, expected):
         raise HTTPException(status_code=401, detail="invalid or missing ingest api key")
 
-
 # Routes
 @app.get("/")
 def read_root():

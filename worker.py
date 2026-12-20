@@ -10,7 +10,7 @@ from models.models import Delivery, Endpoint
 log = logging.getLogger("worker")
 
 POLL_INTERVAL_SECONDS = 2
-BATCH_SIZE = 10
+# BATCH_SIZE = 10
 
 # fetch pending delivery IDs from the database in batches (up to BATCH_SIZE)
 # This function is currently commented out and not used in the worker loop.

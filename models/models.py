@@ -12,7 +12,7 @@ class QuizCompletedEvent(Base):
     event_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
     event_type: Mapped[str] = mapped_column()
     user_id: Mapped[int] = mapped_column()
-    quiz_id: Mapped[int] = mapped_column()
+    quiz_id: Mapped[int | None] = mapped_column()
     attempt_number: Mapped[int] = mapped_column()
     attempt_id: Mapped[int] = mapped_column()
     score: Mapped[float] = mapped_column()

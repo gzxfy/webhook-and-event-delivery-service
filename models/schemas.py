@@ -8,7 +8,7 @@ class QuizCompletedEventSchema(BaseModel):
     event_id: PositiveInt
     event_type: Literal["quiz_completed"]
     user_id: PositiveInt
-    quiz_id: PositiveInt
+    quiz_id: PositiveInt | None = None
     attempt_number: PositiveInt
     attempt_id: PositiveInt
     score: float = Field(ge=0, allow_inf_nan=False)

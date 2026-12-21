@@ -7,6 +7,7 @@ from delivery import deliver
 from models.db import SessionFactory
 from models.models import Delivery, Endpoint
 
+# Worker for processing pending deliveries asynchronously
 log = logging.getLogger("worker")
 
 POLL_INTERVAL_SECONDS = 2

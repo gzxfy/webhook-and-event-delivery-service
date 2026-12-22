@@ -1,11 +1,13 @@
+from datetime import datetime, timezone
+
 from fastapi import Depends, FastAPI, HTTPException, Response, Header
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from models.db import get_session
 from delivery import deliver
-from models.models import QuizCompletedEvent, Delivery, Endpoint
+from models.models import QuizCompletedEvent, Delivery, Endpoint, DeliveryAttempt
 from models.schemas import QuizCompletedEventSchema
-from sqlalchemy import select, update, func
+from sqlalchemy import select, text, update, func
 import os, secrets
 
 app = FastAPI()
@@ -110,4 +112,33 @@ async def replay_event(delivery_id: int, session: AsyncSession = Depends(get_ses
 
 
     
-
+# Metric route
+@app.get("/metrics", dependencies=[Depends(require_admin_token)])
+async def get_metrics(session: AsyncSession = Depends(get_session)):
+    statement = select(Delivery.status, func.count()).group_by(Delivery.status)
+    result = await session.execute(statement)
+    delivery_counts = {status: count for status, count in result.fetchall()}
+    queue_depth = await session.scalar(
+        select(func.count())
+        .select_from(Delivery)
+        .join(Endpoint, Delivery.endpoint_id == Endpoint.id)
+        .where(Delivery.next_attempt_at <= func.now(), Delivery.status == "pending", Endpoint.is_active)
+    )
+    oldest_due = await session.scalar(
+        select(func.min(Delivery.next_attempt_at))
+        .join(Endpoint, Delivery.endpoint_id == Endpoint.id)
+        .where(Delivery.next_attempt_at <= func.now(), Delivery.status == "pending", Endpoint.is_active)
+    )
+    oldest_pending_age_seconds = (
+        int((datetime.now(timezone.utc) - oldest_due).total_seconds()) if oldest_due else None
+    )
+    avg_duration = await session.scalar(
+        select(func.avg(DeliveryAttempt.duration_ms))
+        .where(DeliveryAttempt.attempted_at >= func.now() - text("interval '1 hour'"))
+    )
+    round_avg_duration = round(avg_duration, 1) if avg_duration is not None else None
+    return {"deliveries": delivery_counts, 
+            "queue_depth": queue_depth,
+            "oldest_pending_age_seconds": oldest_pending_age_seconds,
+            "avg_duration_ms_last_hour": round_avg_duration
+            }

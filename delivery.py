@@ -4,13 +4,14 @@ import hashlib, hmac, json, time
 import httpx
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
-import os
+import logging
 from models.models import Delivery, DeliveryAttempt, Endpoint, QuizCompletedEvent
 from models.schemas import QuizCompletedEventSchema
 
 BASE_DELAY_SECONDS = 5 
 MAX_DELAY_SECONDS = 3600  # not going to wait an hour
 MAX_ATTEMPTS = 11 # not going to try forever
+log = logging.getLogger("delivery")
 
 # Deliver a pending delivery to its endpoint and record the attempt.
 async def deliver(session: AsyncSession, delivery_id: int) -> Delivery | None:
@@ -51,7 +52,7 @@ async def deliver(session: AsyncSession, delivery_id: int) -> Delivery | None:
         status_code = response.status_code
         if not response.is_success:
             # the receiver answered with an error
-            error = f"HTTP {status_code}"
+            error = f"HTTP_{status_code}"
     except httpx.TimeoutException: 
         error = "Timeout"   # The receiver took too long to respond
     except httpx.ConnectError:    # Nothing was listening
@@ -82,6 +83,8 @@ async def deliver(session: AsyncSession, delivery_id: int) -> Delivery | None:
             delivery.status = "failed"
 
     await session.commit()  # saves both and removes lock
+    log.info("delivery_attempt event_id=%s delivery_id=%s endpoint_id=%s attempt=%s status_code=%s error=%s duration_ms=%s outcome=%s" , 
+                        delivery.event_id, delivery.id, delivery.endpoint_id, attempt_number, status_code, error, duration_ms, delivery.status)
     return delivery
 
 # Determine if a delivery attempt should be retried based on the HTTP status code received.

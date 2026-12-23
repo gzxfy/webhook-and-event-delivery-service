@@ -1,3 +1,4 @@
+import random
 import time
 from datetime import datetime, timedelta, timezone
 import hashlib, hmac, json, time
@@ -99,8 +100,8 @@ def is_retryable(status_code: int | None) -> bool:
     return 500 <= status_code < 600
 
 # function for how long to wait after the given failed attempt
-def backoff_seconds(attempt_number: int) -> int:
+def backoff_seconds(attempt_number: int) -> float:
     # Exponential backoff strategy: wait time doubles with each attempt, starting from 5 second.
-    delay = BASE_DELAY_SECONDS * (2 ** (attempt_number - 1))
+    delay = random.uniform(0, BASE_DELAY_SECONDS * 2 ** (attempt_number - 1))
     return min(delay, MAX_DELAY_SECONDS)
     

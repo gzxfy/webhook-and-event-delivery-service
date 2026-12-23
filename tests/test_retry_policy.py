@@ -27,7 +27,12 @@ class RetryPolicyTests(unittest.TestCase):
             10: 2560,
             11: 3600  # Should cap at 3600 seconds
         }
-        for attempt_number, expected in expected_backoffs.items():
+        # Full jitter: the delay is random between 0 and the exponential ceiling,
+        # so check the range many times instead of one exact value.
+        for attempt_number, ceiling in expected_backoffs.items():
             with self.subTest(attempt_number=attempt_number):
-                self.assertEqual(backoff_seconds(attempt_number), expected)
+                for _ in range(100):
+                    delay = backoff_seconds(attempt_number)
+                    self.assertGreaterEqual(delay, 0)
+                    self.assertLessEqual(delay, ceiling)
 

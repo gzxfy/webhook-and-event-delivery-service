@@ -81,15 +81,18 @@ class DeliveryTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(delivery.delivered_at)
         self.assertEqual(len(attempts), 1)
         self.assertEqual(attempts[0].status_code, 400)
-        self.assertEqual(attempts[0].report, "HTTP 400")
+        self.assertEqual(attempts[0].report, "HTTP_400")
 
     async def test_receiver_500_schedules_retry(self):
         before = datetime.now(timezone.utc)
         delivery, attempts = await self.deliver_with_response(500)
+        after = datetime.now(timezone.utc)
 
         self.assertEqual(delivery.status, "pending")
         self.assertIsNone(delivery.delivered_at)
-        self.assertGreaterEqual(delivery.next_attempt_at, before + timedelta(seconds=5))
+        # Full jitter: the first retry lands somewhere in the next 0-5 seconds
+        self.assertGreaterEqual(delivery.next_attempt_at, before)
+        self.assertLessEqual(delivery.next_attempt_at, after + timedelta(seconds=5))
         self.assertEqual(len(attempts), 1)
         self.assertEqual(attempts[0].status_code, 500)
-        self.assertEqual(attempts[0].report, "HTTP 500")
+        self.assertEqual(attempts[0].report, "HTTP_500")

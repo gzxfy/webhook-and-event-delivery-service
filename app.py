@@ -80,16 +80,16 @@ async def receive_event(
 
 
 # Endpoint to trigger delivery of a pending event to its endpoint
-@app.post("/deliveries/{delivery_id}/deliver")
-async def deliver_event(delivery_id: int, session: AsyncSession = Depends(get_session), dependencies=[Depends(require_admin_token)]):
+@app.post("/deliveries/{delivery_id}/deliver", dependencies=[Depends(require_admin_token)])
+async def deliver_event(delivery_id: int, session: AsyncSession = Depends(get_session)):
     delivery = await deliver(session, delivery_id)
     if delivery is None:
         raise HTTPException(status_code=404, detail="Delivery not found")
     return {"delivery_id": delivery_id, "status": delivery.status}
 
 # manual replay for delivery
-@app.post("/deliveries/{delivery_id}/replay")
-async def replay_event(delivery_id: int, session: AsyncSession = Depends(get_session), dependencies=[Depends(require_admin_token)]):
+@app.post("/deliveries/{delivery_id}/replay", dependencies=[Depends(require_admin_token)])
+async def replay_event(delivery_id: int, session: AsyncSession = Depends(get_session)):
     delivery = await session.get(Delivery, delivery_id)
     if delivery is None:
         raise HTTPException(status_code=404, detail="Delivery not found")
